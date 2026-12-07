@@ -1,0 +1,247 @@
+﻿"""引擎测试：聚合规则、评分封顶、定级跃迁，以及三条性质断言。
+
+性质断言比穷举用例更值钱——它们一次抓住一整类 bug。
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from trade_discipline.advice import ADVICE
+from trade_discipline.engine import _verdict, evaluate
+from trade_discipline.rules import CATEGORY, RULES
+from trade_discipline.schema import Hit, Level, Verdict
+
+from conftest import make_brief, make_context, make_trade
+
+
+def _clean_trade():
+    """无反例：低涨幅、日内中部、理由充分、当日唯一一笔。"""
+    return make_trade(day_change=1.2, reason="跌破 MA20 且量能萎缩，按计划减半仓")
+
+
+def _all_hit_trade():
+    """尽量多的规则同时命中，扣分合计超过 100——用来验证 0 分地板。"""
+    return make_trade(
+        day_change=6.8,
+        ma20_dev=9.2,
+        ma250_dev=34.2,
+        price=10.46,                       # 日内位置 0.96
+        position_pct_after=30.0,
+        reason=None,
+    )
+
+
+ALL_HIT_CTX = {
+    "recent": [
+        make_brief(hours_ago=1.0, side="sell"),
+        make_brief(hours_ago=2.0, side="sell"),
+        make_brief(hours_ago=3.0, side="sell"),
+    ]
+}
+
+# 关掉分类封顶，用来单独验证 0 分地板
+NO_CAP = {category: 1000 for category in ("chase", "position", "exit", "behavior", "record")}
+
+
+# ------------------------------------------------------------------ 完整性
+def test_advice_covers_all_rules():
+    """新增第 9 条规则却忘了补文案时，KeyError 会在用户手里炸——提前在这里炸。"""
+    assert set(ADVICE) == {rule.__name__ for rule in RULES}
+
+
+def test_rule_ids_unique():
+    assert len(RULES) == len({rule.__name__ for rule in RULES}) == 10
+
+
+def test_category_covers_all_rules():
+    """新规则忘了归类别 → 落进不封顶的 other，分类预算就白设了。"""
+    assert set(CATEGORY) == {rule.__name__ for rule in RULES}
+
+
+# -------------------------------------------------------------- 打分与定级
+def test_clean_trade_scores_100():
+    review = evaluate(_clean_trade(), make_context())
+    assert review.hits == []
+    assert review.score == 100
+    assert review.verdict is Verdict.ok
+
+
+def test_score_floor_is_zero():
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX, category_budget=NO_CAP))
+    assert sum(h.penalty for h in review.hits) >= 100
+    assert review.score == 0
+    assert review.score >= 0
+    assert review.verdict is Verdict.violation
+
+
+# ------------------------------------------------------- 分类预算与原始扣分
+def test_raw_penalty_is_uncapped_sum():
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    assert review.raw_penalty == sum(h.penalty for h in review.hits) == 110
+    # 有封顶时原始扣分必须大于实际扣分，否则这个字段没有存在意义
+    assert review.raw_penalty > 100 - review.score
+
+
+def test_category_budget_caps_each_category():
+    """追高四条合计 45 分，默认预算 30；仓位 35 分压到 25。"""
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    assert review.category_penalty == {
+        "behavior": 25,
+        "chase": 30,
+        "position": 25,
+        "record": 5,
+    }
+    assert review.score == 100 - sum(review.category_penalty.values()) == 15
+
+
+def test_budget_is_configurable_per_category():
+    """放宽追高预算后，分数随之下移——预算不是写死的常量。"""
+    ctx = make_context(
+        **ALL_HIT_CTX,
+        category_budget={"chase": 45, "position": 25, "exit": 25, "behavior": 25, "record": 5},
+    )
+    review = evaluate(_all_hit_trade(), ctx)
+    assert review.raw_penalty == 110
+    assert review.category_penalty["chase"] == 45
+    assert review.score == 0
+
+
+def test_render_mentions_raw_penalty_only_when_capped():
+    capped = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    assert "原始扣分 110" in capped.to_markdown()
+    assert "原始扣分 110" in capped.to_prompt_text()
+
+    clean = evaluate(_clean_trade(), make_context())
+    assert "原始扣分" not in clean.to_markdown()
+    assert "原始扣分" not in clean.to_prompt_text()
+
+
+@pytest.mark.parametrize(
+    "score,expected",
+    [
+        (100, Verdict.ok),
+        (85, Verdict.ok),
+        (84, Verdict.risky),
+        (60, Verdict.risky),
+        (59, Verdict.violation),
+        (0, Verdict.violation),
+    ],
+)
+def test_verdict_thresholds(score, expected):
+    assert _verdict(score, []) is expected
+
+
+def test_verdict_guard_not_ok():
+    """护栏是故意的死代码，用构造函数直接验证它没写错。
+
+    evaluate 走不到这条分支（最低的 violation 扣 20 分 → 含 violation 时最高 80 分），
+    所以只能这样测。
+    """
+    violation = Hit(
+        rule="chase_day_surge",
+        level=Level.violation,
+        penalty=5,
+        evidence="当日涨幅 6.8%",
+        advice="x",
+    )
+    assert _verdict(100, [violation]) is Verdict.risky
+    note = violation.model_copy(update={"level": Level.note})
+    assert _verdict(100, [note]) is Verdict.ok
+
+
+# ------------------------------------------------------------------ 排序
+def test_hits_sorted_by_penalty_then_rule():
+    """同分时按 rule id 字母序，避免输出依赖 RULES 的注册顺序。"""
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    names = [h.rule for h in review.hits]
+    penalties = [h.penalty for h in review.hits]
+
+    assert penalties == sorted(penalties, reverse=True)
+    assert names[:2] == ["over_position", "revenge_trade"]   # 同为 25，按字母序
+    assert names[-1] == "no_reason"
+
+
+def test_tie_break_independent_of_registry_order():
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    tie_block = [h.rule for h in review.hits if h.penalty == 25]
+    assert tie_block == sorted(tie_block)
+
+
+# ---------------------------------------------------------------- metrics
+def test_metrics_units_and_absent_when_none():
+    metrics = evaluate(_clean_trade(), make_context()).metrics
+    assert metrics["day_change_pct"] == 1.2
+    assert metrics["intraday_pos"] == 0.5
+    assert metrics["today_trade_count"] == 1.0
+    assert "ma20_dev_pct" not in metrics
+    assert "pnl_pct" not in metrics
+    assert "hold_days" not in metrics
+
+
+def test_metrics_covers_every_snapshot_field():
+    """Snapshot 加了字段却忘了在 engine 导出，值会静默消失——这条守住它。"""
+    review = evaluate(make_trade(ma20_dev=9.2, ma250_dev=34.2), make_context())
+    assert review.metrics["ma20_dev_pct"] == 9.2
+    assert review.metrics["ma250_dev_pct"] == 34.2
+
+
+def test_intraday_pos_rounded_in_metrics():
+    """(10.46-9.5)/1.0 = 0.9600000000000009，浮点噪声不能进评分卡。"""
+    metrics = evaluate(make_trade(price=10.46), make_context()).metrics
+    assert metrics["intraday_pos"] == 0.96
+
+
+def test_metrics_include_sell_fields():
+    review = evaluate(
+        make_trade(side="sell", day_change=-5.2, hold_days=2, pnl_pct=-9.0,
+                   reason="跌破 MA20 且量能萎缩，按计划减半仓"),
+        make_context(),
+    )
+    assert review.metrics["pnl_pct"] == -9.0
+    assert review.metrics["hold_days"] == 2.0
+
+
+# --------------------------------------------------------------- 透传字段
+def test_trade_id_and_thresholds_propagated():
+    ctx = make_context(max_single_pct=15.0)
+    review = evaluate(make_trade(trade_id="T-001"), ctx)
+    assert review.trade_id == "T-001"
+    assert review.ruleset_version == "v1"
+    assert review.thresholds == ctx.threshold_snapshot()
+    assert review.thresholds["max_single_pct"] == 15.0
+
+
+# ------------------------------------------------------------ 性质断言
+FIXTURES = [
+    (_clean_trade(), make_context()),
+    (_all_hit_trade(), make_context(**ALL_HIT_CTX)),
+    (make_trade(side="sell", day_change=-5.2, hold_days=2, pnl_pct=-12.0),
+     make_context()),
+    (make_trade(day_change=6.8, ma20_dev=9.2, position_pct_after=88.0), make_context()),
+]
+
+
+@pytest.mark.parametrize("trade,ctx", FIXTURES)
+def test_score_always_in_range(trade, ctx):
+    assert 0 <= evaluate(trade, ctx).score <= 100
+
+
+@pytest.mark.parametrize("trade,ctx", FIXTURES)
+def test_every_evidence_has_number(trade, ctx):
+    """文档说 evidence 必须可核对 —— 这是它的可执行版本。"""
+    for hit in evaluate(trade, ctx).hits:
+        assert re.search(r"\d", hit.evidence), f"{hit.rule} 的 evidence 没有数字"
+        assert hit.advice.strip()
+        assert hit.penalty > 0
+
+
+@pytest.mark.parametrize("trade,ctx", FIXTURES)
+def test_review_is_deterministic(trade, ctx):
+    """同一份输入跑两遍，连渲染文本都必须一模一样。"""
+    first, second = evaluate(trade, ctx), evaluate(trade, ctx)
+    assert first == second
+    assert first.to_prompt_text() == second.to_prompt_text()
+    assert first.to_markdown() == second.to_markdown()

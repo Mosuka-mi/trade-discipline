@@ -1,0 +1,26 @@
+{
+  "trade": {
+    "trade_id": "T-20260302-002",
+    "ts": "2026-03-02T14:30:00+08:00",
+    "code": "600519",
+    "name": "示例股份",
+    "side": "sell",
+    "price": 9.62,
+    "qty": 100,
+    "reason": "怕跌",
+    "mood": "fearful",
+    "hold_days": 2,
+    "pnl_pct": -12.0,
+    "snapshot": {
+      "day_change": -5.2,
+      "ma20_dev": -6.4,
+      "day_high": 9.8,
+      "day_low": 9.4,
+      "suspended": false,
+      "captured_at": "2026-03-02T14:30:00+08:00"
+    }
+  },
+  "context": {
+    "ruleset_version": "v1"
+  }
+}

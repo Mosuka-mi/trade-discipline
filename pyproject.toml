@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trade-discipline"
+version = "0.1.0"
+description = "Rule-based trading discipline evaluator: deterministic scoring, no LLM"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+# fastapi 必须 >=0.121：mcp 2.x 会拉 starlette 1.x，旧版 fastapi 与之不兼容
+api = ["fastapi>=0.121", "uvicorn>=0.27"]
+mcp = ["mcp>=2.0"]
+dev = ["pytest>=8", "ruff>=0.4"]
+
+[project.scripts]
+trade-discipline = "trade_discipline.cli:main"
+trade-discipline-mcp = "trade_discipline.mcp_server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trade_discipline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

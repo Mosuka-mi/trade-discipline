@@ -1,0 +1,9 @@
+{
+  "ruleset_version": "v1",
+  "max_single_pct": 10.0,
+  "max_daily_trades": 1,
+  "chase_day_change_pct": 3.0,
+  "chase_ma20_dev_pct": 5.0,
+  "min_reason_chars": 14,
+  "recent": []
+}

@@ -1,0 +1,25 @@
+{
+  "trade": {
+    "trade_id": "T-20260302-003",
+    "ts": "2026-03-02T10:15:00+08:00",
+    "code": "600519",
+    "name": "示例股份",
+    "side": "buy",
+    "price": 9.95,
+    "qty": 100,
+    "reason": "回踩 MA20 不破，按计划买入首仓，止损设在 9.40",
+    "mood": "calm",
+    "position_pct_after": 10.0,
+    "snapshot": {
+      "day_change": 1.2,
+      "ma20_dev": 2.1,
+      "day_high": 10.05,
+      "day_low": 9.8,
+      "suspended": false,
+      "captured_at": "2026-03-02T10:15:00+08:00"
+    }
+  },
+  "context": {
+    "ruleset_version": "v1"
+  }
+}
