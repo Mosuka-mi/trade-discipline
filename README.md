@@ -119,7 +119,7 @@ uvicorn trade_discipline.api:app          # 需安装 [api] extra，仅内网用
 
 ## 相关项目
 
-- [stock-discipline-agent](https://github.com/Mosuka-mi/stock-discipline-agent)：把本库接进对话 Agent 的参考实现。
+- [交易纪律分析 Agent](https://github.com/Mosuka-mi/stock-discipline-agent)：把本库接进对话 Agent 的参考实现（仓库名 `stock-discipline-agent`）。
 
 ## License
 
