@@ -356,7 +356,8 @@ class RuleAudit(BaseModel):
     """一条规则的执行留痕：命中和通过都记录。
 
     与 Hit 的区别：Hit 只保留命中项、按严重度排序（给人看）；
-    RuleAudit 覆盖全部规则、按注册顺序（给程序做「离违规多近」的统计）。
+    RuleAudit 覆盖全部规则、按注册顺序。命中项带 actual/limit，可直接算超出多少；
+    未命中项目前只记 pass，不记实际值。
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
@@ -386,7 +387,8 @@ class Review(BaseModel):
         default_factory=list,
         description=(
             "全部规则（含未命中的）的执行留痕，顺序同 RULES 注册顺序。"
-            "hits 只含命中项且按严重度排序；rule_audit 用于机器分析「离违规多近」"
+            "hits 只含命中项且按严重度排序；rule_audit 的命中项可算超出阈值多少，"
+            "未命中项目前只记 pass"
         ),
     )
     raw_penalty: int = Field(

@@ -59,7 +59,7 @@ trade-discipline examples/chase_high.json
 
 打分：`raw_penalty` = 命中扣分之和（不封顶）；`score` = 100 − 按类别封顶后的扣分。类别预算默认 chase 30 / position 25 / exit 25 / behavior 25 / record 5。
 
-每条 `Hit` 带 `actual / limit / subjects`（实际值、阈值、相关字段）；`Review.rule_audit` 记录全部 10 条规则的命中/通过，未命中项只记 `pass`——用来统计「离违规多近」，而不只是「有没有命中」。
+每条 `Hit` 带 `actual / limit / subjects`（实际值、阈值、相关字段），可直接看出超出阈值多少；`Review.rule_audit` 记录全部 10 条规则的命中/通过，未命中项目前只记 `pass`（不记实际值）。
 
 完整规格见 [docs/rules-v1.md](docs/rules-v1.md)。
 
