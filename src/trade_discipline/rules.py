@@ -3,6 +3,10 @@
 统一形状：**守卫 → 指标 → 判定 → 证据**。守卫永远在最前面，
 schema 里那些「对某个 side 无意义」的字段才不会炸。
 
+返回值三种：`Hit` 是命中；`Reading` 是看了数、没越线，把读数带出来；
+`None` 是规则不适用（方向不对、停牌）或缺数据，没有读数。
+后两者的区别不能省：否则「差 0.2% 追高」和「卖出时根本不看追高规则」分不开。
+
 用列表注册而不是 if-else 链：新增规则不改引擎、便于单测、顺序明确。
 规格见 `docs/rules-v1.md`，代码与文档必须逐条对齐——改规则先改文档。
 """
@@ -14,7 +18,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from trade_discipline.advice import ADVICE
-from trade_discipline.schema import Context, Hit, Level, Side, Trade, TradeBrief
+from trade_discipline.schema import Context, Hit, Level, Reading, Side, Trade, TradeBrief
 
 __all__ = [
     "Rule",
@@ -86,7 +90,11 @@ def chase_day_surge(trade: Trade, ctx: Context) -> Hit | None:
 
     day_change = trade.snapshot.day_change
     if day_change <= ctx.chase_day_change_pct:
-        return None
+        return Reading(
+            actual=day_change,
+            limit=ctx.chase_day_change_pct,
+            subjects=["day_change"],
+        )
 
     return Hit(
         rule="chase_day_surge",
@@ -106,8 +114,14 @@ def far_above_ma20(trade: Trade, ctx: Context) -> Hit | None:
         return None
 
     ma20_dev = trade.snapshot.ma20_dev
-    if ma20_dev is None or ma20_dev <= ctx.chase_ma20_dev_pct:
+    if ma20_dev is None:
         return None
+    if ma20_dev <= ctx.chase_ma20_dev_pct:
+        return Reading(
+            actual=ma20_dev,
+            limit=ctx.chase_ma20_dev_pct,
+            subjects=["ma20_dev"],
+        )
 
     return Hit(
         rule="far_above_ma20",
@@ -135,8 +149,14 @@ def far_above_year_line(trade: Trade, ctx: Context) -> Hit | None:
         return None
 
     ma250_dev = trade.snapshot.ma250_dev
-    if ma250_dev is None or ma250_dev <= ctx.chase_ma250_dev_pct:
+    if ma250_dev is None:
         return None
+    if ma250_dev <= ctx.chase_ma250_dev_pct:
+        return Reading(
+            actual=ma250_dev,
+            limit=ctx.chase_ma250_dev_pct,
+            subjects=["ma250_dev"],
+        )
 
     return Hit(
         rule="far_above_year_line",
@@ -157,7 +177,14 @@ def panic_sell(trade: Trade, ctx: Context) -> Hit | None:
 
     dc = trade.snapshot.day_change
     if not (dc < -ctx.panic_day_change_pct and trade.hold_days < ctx.panic_max_hold_days):
-        return None
+        # Hit 记 abs(dc)：命中时 dc 必为负，两者相等。未命中时方向未定，
+        # 不能取绝对值——否则「当日上涨」会被记成一次大跌
+        return Reading(
+            actual=-dc,
+            limit=ctx.panic_day_change_pct,
+            subjects=["day_change", "hold_days"],
+            measured={"drop_pct": -dc, "hold_days": trade.hold_days},
+        )
 
     return Hit(
         rule="panic_sell",
@@ -181,7 +208,11 @@ def chase_top(trade: Trade, ctx: Context) -> Hit | None:
         return None
     if round(pos, 4) <= ctx.chase_intraday_pos:
         # 必须 round：0.9000000000000004 > 0.9 会把「正好 90%」判成命中
-        return None
+        return Reading(
+            actual=round(pos, 4),
+            limit=ctx.chase_intraday_pos,
+            subjects=["intraday_pos"],
+        )
 
     return Hit(
         rule="chase_top",
@@ -201,8 +232,14 @@ def over_position(trade: Trade, ctx: Context) -> Hit | None:
     不区分买卖方向：卖出后仓位通常下降，若仍超上限说明是真实问题。
     """
     pct = trade.position_pct_after
-    if pct is None or pct <= ctx.max_single_pct:
+    if pct is None:
         return None
+    if pct <= ctx.max_single_pct:
+        return Reading(
+            actual=pct,
+            limit=ctx.max_single_pct,
+            subjects=["position_pct_after"],
+        )
 
     return Hit(
         rule="over_position",
@@ -226,7 +263,13 @@ def late_stop_loss(trade: Trade, ctx: Context) -> Hit | None:
         return None
 
     if not (trade.pnl_pct < -ctx.stop_loss_pct and trade.hold_days > ctx.stop_loss_late_days):
-        return None
+        # 同 panic_sell：记亏损幅度 -pnl_pct，命中时等于 Hit 里的 abs(pnl_pct)
+        return Reading(
+            actual=-trade.pnl_pct,
+            limit=ctx.stop_loss_pct,
+            subjects=["pnl_pct", "hold_days"],
+            measured={"loss_pct": -trade.pnl_pct, "hold_days": trade.hold_days},
+        )
 
     return Hit(
         rule="late_stop_loss",
@@ -260,18 +303,21 @@ def revenge_trade(trade: Trade, ctx: Context) -> Hit | None:
         if trade.side is Side.sell
         else ctx.revenge_rebuy_window_hours
     )
-    candidates = [
+    opposite = [
         b
         for b in _prior(trade, ctx)
         if b.code == trade.code
         and b.side is not trade.side
-        and _hours_between(b.ts, trade.ts) <= window
     ]
-    if not candidates:
+    if not opposite:
         return None
 
     # 多条候选时证据必须唯一确定，不能依赖 recent 的排列顺序
-    nearest = max(candidates, key=lambda b: b.ts)
+    nearest = max(opposite, key=lambda b: b.ts)
+    gap = _hours_between(nearest.ts, trade.ts)
+    if gap > window:
+        return Reading(actual=gap, limit=window, subjects=["recent"])
+
     stamp = nearest.ts.astimezone(ZoneInfo(ctx.tz))
 
     return Hit(
@@ -280,9 +326,9 @@ def revenge_trade(trade: Trade, ctx: Context) -> Hit | None:
         penalty=25,
         evidence=(
             f"与 {stamp:%m-%d %H:%M} 的{_side_label(nearest.side)}"
-            f"相隔 {_hours_between(nearest.ts, trade.ts):.1f} 小时反向操作"
+            f"相隔 {gap:.1f} 小时反向操作"
         ),
-        actual=_hours_between(nearest.ts, trade.ts),
+        actual=gap,
         limit=window,
         subjects=["recent"],
         advice=ADVICE["revenge_trade"],
@@ -303,7 +349,11 @@ def overtrade(trade: Trade, ctx: Context) -> Hit | None:
     """过度交易：当日笔数超上限。"""
     count = today_trade_count(trade, ctx)
     if count <= ctx.max_daily_trades:
-        return None
+        return Reading(
+            actual=float(count),
+            limit=float(ctx.max_daily_trades),
+            subjects=["recent"],
+        )
 
     return Hit(
         rule="overtrade",
@@ -324,7 +374,11 @@ def no_reason(trade: Trade, ctx: Context) -> Hit | None:
     """
     text = (trade.reason or "").strip()
     if len(text) >= ctx.min_reason_chars:
-        return None
+        return Reading(
+            actual=float(len(text)),
+            limit=float(ctx.min_reason_chars),
+            subjects=["reason"],
+        )
 
     return Hit(
         rule="no_reason",
@@ -338,7 +392,7 @@ def no_reason(trade: Trade, ctx: Context) -> Hit | None:
     )
 
 
-Rule = Callable[[Trade, Context], Hit | None]
+Rule = Callable[[Trade, Context], Hit | Reading | None]
 
 RULES: list[Rule] = [
     chase_day_surge,

@@ -46,7 +46,16 @@ def test_rule_audit_in_result():
     assert by_rule["chase_day_surge"]["outcome"] == "hit"
     assert by_rule["chase_day_surge"]["actual"] == 6.8
     assert by_rule["chase_day_surge"]["limit"] == 5.0
-    assert by_rule["over_position"]["outcome"] == "pass"
+    # 通过项也带读数：当日第 1 笔，上限 2
+    overtrade = by_rule["overtrade"]
+    assert overtrade["outcome"] == "pass"
+    assert overtrade["actual"] == 1.0
+    assert overtrade["limit"] == 2.0
+    # 没传 position_pct_after：规则不适用，读数是 null 而不是 0
+    over_position = by_rule["over_position"]
+    assert over_position["outcome"] == "pass"
+    assert over_position["actual"] is None
+    assert over_position["limit"] is None
 
 
 def test_accepts_json_string():

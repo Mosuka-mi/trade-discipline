@@ -33,6 +33,7 @@ __all__ = [
     "TradeBrief",
     "Context",
     "Hit",
+    "Reading",
     "RuleAudit",
     "Review",
 ]
@@ -352,12 +353,33 @@ class Hit(BaseModel):
     )
 
 
+class Reading(BaseModel):
+    """未命中时规则读到的数。
+
+    字段口径与 Hit 完全一致，命中和通过才能放进同一张表里比较。
+    与 None 的区别：None 是规则不适用（方向不对、停牌）或缺数据，没有读数。
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    actual: float = Field(description="实际值，与 limit 同口径")
+    limit: float = Field(description="本次生效的阈值")
+    subjects: list[str] = Field(min_length=1, description="涉及的指标字段名")
+    measured: dict[str, float] = Field(
+        default_factory=dict,
+        description=(
+            "规则读了不止一个值时记录全部读数，如 {'drop_pct': 5.2, 'hold_days': 3}。"
+            "单值规则留空：actual/limit 已经是全部信息"
+        ),
+    )
+
+
 class RuleAudit(BaseModel):
     """一条规则的执行留痕：命中和通过都记录。
 
     与 Hit 的区别：Hit 只保留命中项、按严重度排序（给人看）；
-    RuleAudit 覆盖全部规则、按注册顺序。命中项带 actual/limit，可直接算超出多少；
-    未命中项目前只记 pass，不记实际值。
+    RuleAudit 覆盖全部规则、按注册顺序。两类项都带 actual/limit：
+    命中项能算超出多少，通过项能算离阈值多近。为 null 表示该规则不适用或缺数据。
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
@@ -369,6 +391,10 @@ class RuleAudit(BaseModel):
     actual: float | None = None
     limit: float | None = None
     subjects: list[str] = Field(default_factory=list)
+    measured: dict[str, float] = Field(
+        default_factory=dict,
+        description="只在通过项上填：规则读了不止一个值时的全部读数，口径见 Reading.measured",
+    )
     evidence: str | None = None
 
 
@@ -387,8 +413,8 @@ class Review(BaseModel):
         default_factory=list,
         description=(
             "全部规则（含未命中的）的执行留痕，顺序同 RULES 注册顺序。"
-            "hits 只含命中项且按严重度排序；rule_audit 的命中项可算超出阈值多少，"
-            "未命中项目前只记 pass"
+            "hits 只含命中项且按严重度排序；rule_audit 的通过项也带 actual/limit，"
+            "能看出离阈值多近。两项为 null 表示该规则不适用或缺数据"
         ),
     )
     raw_penalty: int = Field(

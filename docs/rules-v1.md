@@ -478,6 +478,25 @@ verdict = "ok"        if score >= 85 else \
 
 理由有二：输出顺序本身是可复现性的一部分；评分卡应当先显示最严重的那条（人只看前三行）。**不要依赖 `RULES` 列表的注册顺序**——增删规则时它会悄悄改变输出。
 
+### 3.1 `rule_audit`：全规则留痕
+
+`hits` 只含命中项；要看全景用 `Review.rule_audit`：全部规则按 `RULES` 注册顺序各记一条，`outcome` 取 `"hit"` 或 `"pass"`。
+
+两类项的字段口径一致，可以放进同一张表比较：
+
+| 字段 | hit | pass | null 的含义 |
+|---|---|---|---|
+| `actual` / `limit` | 实际值与阈值，可算超出多少 | 同口径读数，可算离阈值多近 | 规则不适用（卖出不算追高）或缺数据 |
+| `subjects` | 涉及的指标字段 | 同 | |
+| `level` / `penalty` / `evidence` | 从对应 `Hit` 复制 | `None` / `0` / `None` | |
+| `measured` | 空 | 规则读了不止一个值时的全部读数 | |
+
+两条双条件规则（`panic_sell` 看「跌幅 + 持有天数」，`late_stop_loss` 看「亏损 + 持有天数」）的 pass 项**必须**带 `measured`：跌幅越线但持有够久时通过是正确结果，只看 `actual / limit` 会被误读成命中。
+
+`actual` 的符号约定：**与命中侧同号**。`panic_sell` / `late_stop_loss` 的 `actual` 是跌幅/亏损幅度（`-day_change` / `-pnl_pct`），命中时等于 `Hit.actual`；当日上涨或盈利卖出时读数为负——取绝对值会把「上涨卖出」记成一次大跌。
+
+历史注意：发布后最初一版 `rule_audit` 的 pass 项没有 `actual / limit`（只记 outcome）；补读数的变更不升版本，因为它不改变任何分数与命中。
+
 ---
 
 ## 4. `metrics` 的键与单位
@@ -523,6 +542,7 @@ verdict = "ok"        if score >= 85 else \
 | 只改 `Context` 里的**默认阈值** | 不必 | `Review.thresholds` 已记录每次实际生效的值，历史记录自证 |
 | 只改 `advice.py` 的措辞 | 不必 | 不影响分数 |
 | 改 `metrics` 的键 | **必须** 升版本 | 下游按 key 取值，改键等于改接口 |
+| 给 `Review` / `rule_audit` **新增**输出字段 | 不必 | 加字段不影响旧消费者；改键名或删字段等于改接口，必须升版本 |
 
 升版本时：新建 `docs/rules-v2.md`（不要覆盖本文档），同步 `Context.ruleset_version` 与 `RULES` 注册表，并在 README 的规则表中标注差异。
 
@@ -587,6 +607,8 @@ verdict = "ok"        if score >= 85 else \
 | 发布前修订 | `revenge_trade` 窗口按方向分化（卖出后买回 24h / 买入后卖出 2h）。原因：A 股 T+1 下 buy→sell 的最小间隔就是隔夜，统一 24h 窗口会把「尾盘买、次日冲高卖」全部误判成反手 | 仍为 v1 |
 | 发布前修订 | `chase_high` 拆为 `chase_day_surge` + `far_above_ma20`，新增 `far_above_year_line` | 仍为 v1 |
 | 发布前修订 | 新增分类预算（`Context.category_budget`）与 `Review.raw_penalty` / `category_penalty`；`score` 改为按类别封顶后计算 | 仍为 v1 |
+| 发布后 | 新增 `Review.rule_audit`：全部规则按注册顺序记录 hit/pass，命中项带 `actual/limit/evidence`（当时 pass 项不带读数） | 不升版本 |
+| 发布后 | `rule_audit` 的 pass 项也带 `actual/limit`（规则新增 `Reading` 返回值），双条件规则附 `measured`；不适用/缺数据时为 `null`。分数与命中完全不变 | 不升版本 |
 
 两次修订都发生在**发布之前**，不存在任何已产生的历史分数，因此没有升到 v2——第 6 节的升版本要求服务于「保证历史分数可比」，而当时没有历史可比。发布之后任何同类改动都必须升 v2。
 

@@ -55,6 +55,13 @@ def test_rule_audit_in_response():
     body = client.post("/evaluate", json={"trade": TRADE}).json()
     assert len(body["rule_audit"]) == 10
     assert body["rule_audit"][0]["rule"] == "chase_day_surge"
+    # 通过项带读数：没传 ma250_dev，年线规则不适用，读数是 null
+    year_line = body["rule_audit"][2]
+    assert (year_line["rule"], year_line["outcome"]) == ("far_above_year_line", "pass")
+    assert year_line["actual"] is None
+    overtrade = body["rule_audit"][8]
+    assert (overtrade["rule"], overtrade["outcome"]) == ("overtrade", "pass")
+    assert (overtrade["actual"], overtrade["limit"]) == (1.0, 2.0)
 
 
 def test_context_defaults_when_absent():

@@ -175,7 +175,59 @@ def test_rule_audit_covers_every_rule_in_order():
     review = evaluate(_clean_trade(), make_context())
     assert [a.rule for a in review.rule_audit] == [r.__name__ for r in RULES]
     assert all(a.outcome == "pass" for a in review.rule_audit)
-    assert all(a.actual is None and a.limit is None for a in review.rule_audit)
+
+
+def test_pass_records_how_close():
+    """通过项带 actual/limit：「差多少才命中」从留痕里直接能算，不用解析 evidence。"""
+    review = evaluate(_clean_trade(), make_context())          # day_change=1.2
+    by_rule = {a.rule: a for a in review.rule_audit}
+
+    surge = by_rule["chase_day_surge"]
+    assert (surge.actual, surge.limit, surge.subjects) == (1.2, 5.0, ["day_change"])
+    assert surge.measured == {}                                # 单值规则不重复记
+    assert by_rule["chase_top"].actual == 0.5                  # (10.0-9.5)/1.0
+    assert by_rule["chase_top"].limit == 0.9
+    assert by_rule["overtrade"].actual == 1.0                  # 含本笔
+    assert by_rule["no_reason"].actual == 20.0
+
+
+def test_pass_has_no_reading_when_rule_does_not_apply():
+    """方向不对或缺数据：读数是 null 而不是 0——否则会被算成「离阈值很远」。"""
+    review = evaluate(_clean_trade(), make_context())
+    by_rule = {a.rule: a for a in review.rule_audit}
+
+    for rule in (
+        "far_above_ma20",        # 没传 ma20_dev
+        "far_above_year_line",   # 没传 ma250_dev
+        "panic_sell",            # 买入不适用
+        "over_position",         # 没传 position_pct_after
+        "late_stop_loss",        # 买入不适用
+        "revenge_trade",         # recent 为空，没有反向操作
+    ):
+        audit = by_rule[rule]
+        assert audit.outcome == "pass"
+        assert (audit.actual, audit.limit, audit.subjects) == (None, None, [])
+
+
+def test_two_condition_pass_shows_which_condition_blocked():
+    """看两个值的规则：跌幅越线但拿得久，通过是对的。只留 actual/limit 会被误读成命中。"""
+    review = evaluate(
+        make_trade(side="sell", day_change=-9.0, hold_days=10, pnl_pct=-9.0,
+                   reason="跌破 MA20 且量能萎缩，按计划减半仓"),
+        make_context(),
+    )
+    by_rule = {a.rule: a for a in review.rule_audit}
+
+    panic = by_rule["panic_sell"]
+    assert panic.outcome == "pass"
+    assert (panic.actual, panic.limit) == (9.0, 4.0)
+    assert panic.measured == {"drop_pct": 9.0, "hold_days": 10.0}
+
+    # 同一笔里止损拖延命中了：命中项的第二维度在 evidence 里，measured 只属于通过项
+    stop = by_rule["late_stop_loss"]
+    assert stop.outcome == "hit"
+    assert "持有 10 天" in stop.evidence
+    assert stop.measured == {}
 
 
 def test_hit_carries_actual_and_limit():

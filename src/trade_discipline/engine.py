@@ -7,7 +7,16 @@
 from __future__ import annotations
 
 from trade_discipline.rules import RULES, today_trade_count
-from trade_discipline.schema import Context, Hit, Level, Review, RuleAudit, Trade, Verdict
+from trade_discipline.schema import (
+    Context,
+    Hit,
+    Level,
+    Reading,
+    Review,
+    RuleAudit,
+    Trade,
+    Verdict,
+)
 from trade_discipline.scoring import apply_budget
 
 __all__ = ["evaluate"]
@@ -63,36 +72,46 @@ def evaluate(trade: Trade, ctx: Context) -> Review:
 
     纯函数：同一份 (trade, ctx) 永远返回同一份 Review。
     """
-    hits = [hit for rule in RULES if (hit := rule(trade, ctx)) is not None]
+    # 一条规则三种结果：Hit 是命中，Reading 是没越线但带读数，None 是不适用/缺数据
+    outcomes = [(rule.__name__, rule(trade, ctx)) for rule in RULES]
 
     # 排序而不是保留执行顺序：输出顺序本身是可复现性的一部分，
     # 且评分卡应当先显示最严重的那条（人只看前三行）。
+    hits = [outcome for _, outcome in outcomes if isinstance(outcome, Hit)]
     ordered = sorted(hits, key=lambda h: (-h.penalty, h.rule))
 
     score, raw_penalty, category_penalty = apply_budget(ordered, ctx)
 
     # 全规则留痕：命中与通过都记，顺序固定为 RULES 注册顺序。
-    # 这样以后能统计「某项离阈值多近」，而不只是「有没有命中」。
-    hit_by_rule = {h.rule: h for h in ordered}
+    # 通过项也带 actual/limit，这样才能统计「某项离阈值多近」，而不只是「有没有命中」。
     rule_audit: list[RuleAudit] = []
-    for rule in RULES:
-        name = rule.__name__
-        hit = hit_by_rule.get(name)
-        if hit is None:
-            rule_audit.append(RuleAudit(rule=name, outcome="pass"))
-        else:
+    for name, outcome in outcomes:
+        if isinstance(outcome, Hit):
             rule_audit.append(
                 RuleAudit(
                     rule=name,
                     outcome="hit",
-                    level=hit.level,
-                    penalty=hit.penalty,
-                    actual=hit.actual,
-                    limit=hit.limit,
-                    subjects=hit.subjects,
-                    evidence=hit.evidence,
+                    level=outcome.level,
+                    penalty=outcome.penalty,
+                    actual=outcome.actual,
+                    limit=outcome.limit,
+                    subjects=outcome.subjects,
+                    evidence=outcome.evidence,
                 )
             )
+        elif isinstance(outcome, Reading):
+            rule_audit.append(
+                RuleAudit(
+                    rule=name,
+                    outcome="pass",
+                    actual=outcome.actual,
+                    limit=outcome.limit,
+                    subjects=outcome.subjects,
+                    measured=outcome.measured,
+                )
+            )
+        else:
+            rule_audit.append(RuleAudit(rule=name, outcome="pass"))
 
     return Review(
         score=score,
