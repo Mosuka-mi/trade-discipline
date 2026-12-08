@@ -41,6 +41,8 @@ def _check(rule, case) -> None:
 
     assert hit.rule == rule.__name__
     assert hit.advice
+    assert hit.actual is not None and hit.limit is not None
+    assert hit.subjects
     assert re.search(r"\d", hit.evidence), f"{hit.rule} 的 evidence 没有数字"
     for token in case.get("contains", ()):
         assert token in hit.evidence

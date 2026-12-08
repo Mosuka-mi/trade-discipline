@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from trade_discipline.rules import RULES, today_trade_count
-from trade_discipline.schema import Context, Hit, Level, Review, Trade, Verdict
+from trade_discipline.schema import Context, Hit, Level, Review, RuleAudit, Trade, Verdict
 from trade_discipline.scoring import apply_budget
 
 __all__ = ["evaluate"]
@@ -71,10 +71,34 @@ def evaluate(trade: Trade, ctx: Context) -> Review:
 
     score, raw_penalty, category_penalty = apply_budget(ordered, ctx)
 
+    # 全规则留痕：命中与通过都记，顺序固定为 RULES 注册顺序。
+    # 这样以后能统计「某项离阈值多近」，而不只是「有没有命中」。
+    hit_by_rule = {h.rule: h for h in ordered}
+    rule_audit: list[RuleAudit] = []
+    for rule in RULES:
+        name = rule.__name__
+        hit = hit_by_rule.get(name)
+        if hit is None:
+            rule_audit.append(RuleAudit(rule=name, outcome="pass"))
+        else:
+            rule_audit.append(
+                RuleAudit(
+                    rule=name,
+                    outcome="hit",
+                    level=hit.level,
+                    penalty=hit.penalty,
+                    actual=hit.actual,
+                    limit=hit.limit,
+                    subjects=hit.subjects,
+                    evidence=hit.evidence,
+                )
+            )
+
     return Review(
         score=score,
         verdict=_verdict(score, ordered),
         hits=ordered,
+        rule_audit=rule_audit,
         raw_penalty=raw_penalty,
         category_penalty=category_penalty,
         metrics=_metrics(trade, ctx),

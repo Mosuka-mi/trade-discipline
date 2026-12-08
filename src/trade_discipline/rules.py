@@ -93,6 +93,9 @@ def chase_day_surge(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.violation,
         penalty=10,
         evidence=f"当日涨幅 {day_change}%，高于 {ctx.chase_day_change_pct}% 阈值",
+        actual=day_change,
+        limit=ctx.chase_day_change_pct,
+        subjects=["day_change"],
         advice=ADVICE["chase_day_surge"],
     )
 
@@ -111,6 +114,9 @@ def far_above_ma20(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.violation,
         penalty=10,
         evidence=f"距 MA20 +{ma20_dev}%，高于 {ctx.chase_ma20_dev_pct}% 阈值",
+        actual=ma20_dev,
+        limit=ctx.chase_ma20_dev_pct,
+        subjects=["ma20_dev"],
         advice=ADVICE["far_above_ma20"],
     )
 
@@ -137,6 +143,9 @@ def far_above_year_line(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.warn,
         penalty=10,
         evidence=f"距年线 +{ma250_dev}%，高于 {ctx.chase_ma250_dev_pct}% 阈值",
+        actual=ma250_dev,
+        limit=ctx.chase_ma250_dev_pct,
+        subjects=["ma250_dev"],
         advice=ADVICE["far_above_year_line"],
     )
 
@@ -155,6 +164,9 @@ def panic_sell(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.violation,
         penalty=20,
         evidence=f"卖出时当日跌幅 {abs(dc)}%，仅持有 {trade.hold_days} 天",
+        actual=abs(dc),
+        limit=ctx.panic_day_change_pct,
+        subjects=["day_change", "hold_days"],
         advice=ADVICE["panic_sell"],
     )
 
@@ -176,6 +188,9 @@ def chase_top(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.warn,
         penalty=15,
         evidence=f"成交价位于当日振幅 {round(pos * 100)}% 位置",
+        actual=round(pos, 4),
+        limit=ctx.chase_intraday_pos,
+        subjects=["intraday_pos"],
         advice=ADVICE["chase_top"],
     )
 
@@ -194,6 +209,9 @@ def over_position(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.violation,
         penalty=25,
         evidence=f"该票占仓位 {pct}%，上限 {ctx.max_single_pct}%",
+        actual=pct,
+        limit=ctx.max_single_pct,
+        subjects=["position_pct_after"],
         advice=ADVICE["over_position"],
     )
 
@@ -218,6 +236,9 @@ def late_stop_loss(trade: Trade, ctx: Context) -> Hit | None:
             f"亏损 {abs(trade.pnl_pct)}% 已超止损线 {ctx.stop_loss_pct}%，"
             f"持有 {trade.hold_days} 天才卖出"
         ),
+        actual=abs(trade.pnl_pct),
+        limit=ctx.stop_loss_pct,
+        subjects=["pnl_pct", "hold_days"],
         advice=ADVICE["late_stop_loss"],
     )
 
@@ -261,6 +282,9 @@ def revenge_trade(trade: Trade, ctx: Context) -> Hit | None:
             f"与 {stamp:%m-%d %H:%M} 的{_side_label(nearest.side)}"
             f"相隔 {_hours_between(nearest.ts, trade.ts):.1f} 小时反向操作"
         ),
+        actual=_hours_between(nearest.ts, trade.ts),
+        limit=window,
+        subjects=["recent"],
         advice=ADVICE["revenge_trade"],
     )
 
@@ -286,6 +310,9 @@ def overtrade(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.warn,
         penalty=10,
         evidence=f"当日第 {count} 笔交易，上限 {ctx.max_daily_trades}",
+        actual=float(count),
+        limit=float(ctx.max_daily_trades),
+        subjects=["recent"],
         advice=ADVICE["overtrade"],
     )
 
@@ -304,6 +331,9 @@ def no_reason(trade: Trade, ctx: Context) -> Hit | None:
         level=Level.note,
         penalty=5,
         evidence=f"下单理由 {len(text)} 字，低于下限 {ctx.min_reason_chars} 字",
+        actual=float(len(text)),
+        limit=float(ctx.min_reason_chars),
+        subjects=["reason"],
         advice=ADVICE["no_reason"],
     )
 

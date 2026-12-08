@@ -170,6 +170,36 @@ def test_tie_break_independent_of_registry_order():
     assert tie_block == sorted(tie_block)
 
 
+# ---------------------------------------------------------------- 全规则留痕
+def test_rule_audit_covers_every_rule_in_order():
+    review = evaluate(_clean_trade(), make_context())
+    assert [a.rule for a in review.rule_audit] == [r.__name__ for r in RULES]
+    assert all(a.outcome == "pass" for a in review.rule_audit)
+    assert all(a.actual is None and a.limit is None for a in review.rule_audit)
+
+
+def test_hit_carries_actual_and_limit():
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    by_rule = {a.rule: a for a in review.rule_audit}
+
+    surge = by_rule["chase_day_surge"]
+    assert surge.outcome == "hit"
+    assert surge.actual == 6.8
+    assert surge.limit == 5.0
+    assert surge.subjects == ["day_change"]
+
+    top = by_rule["chase_top"]
+    assert top.actual == 0.96
+    assert top.limit == 0.9
+
+
+def test_rule_audit_hits_match_hits_list():
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    hit_rules = {h.rule for h in review.hits}
+    audit_hit_rules = {a.rule for a in review.rule_audit if a.outcome == "hit"}
+    assert audit_hit_rules == hit_rules
+
+
 # ---------------------------------------------------------------- metrics
 def test_metrics_units_and_absent_when_none():
     metrics = evaluate(_clean_trade(), make_context()).metrics

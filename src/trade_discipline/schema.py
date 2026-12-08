@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -32,6 +33,7 @@ __all__ = [
     "TradeBrief",
     "Context",
     "Hit",
+    "RuleAudit",
     "Review",
 ]
 
@@ -334,13 +336,39 @@ class Context(BaseModel):
 class Hit(BaseModel):
     """一次命中。evidence 是事实，措辞在 advice。"""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     rule: str = Field(min_length=1)
     level: Level
     penalty: int = Field(gt=0)
     evidence: str = Field(min_length=1, description="必须含具体数字，禁止形容词")
     advice: str = Field(min_length=1)
+    actual: float | None = Field(
+        None, description="实际值（与 limit 同一口径）：机器化比较「离阈值多近」"
+    )
+    limit: float | None = Field(None, description="本次生效的阈值")
+    subjects: list[str] = Field(
+        default_factory=list, description="涉及的指标字段名，如 ['day_change']"
+    )
+
+
+class RuleAudit(BaseModel):
+    """一条规则的执行留痕：命中和通过都记录。
+
+    与 Hit 的区别：Hit 只保留命中项、按严重度排序（给人看）；
+    RuleAudit 覆盖全部规则、按注册顺序（给程序做「离违规多近」的统计）。
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    rule: str = Field(min_length=1)
+    outcome: Literal["hit", "pass"]
+    level: Level | None = None
+    penalty: int = Field(0, ge=0)
+    actual: float | None = None
+    limit: float | None = None
+    subjects: list[str] = Field(default_factory=list)
+    evidence: str | None = None
 
 
 _LEVEL_MARK = {Level.violation: "✗", Level.warn: "!", Level.note: "·"}
@@ -354,6 +382,13 @@ class Review(BaseModel):
     score: int = Field(ge=0, le=100)
     verdict: Verdict
     hits: list[Hit] = Field(default_factory=list)
+    rule_audit: list[RuleAudit] = Field(
+        default_factory=list,
+        description=(
+            "全部规则（含未命中的）的执行留痕，顺序同 RULES 注册顺序。"
+            "hits 只含命中项且按严重度排序；rule_audit 用于机器分析「离违规多近」"
+        ),
+    )
     raw_penalty: int = Field(
         0,
         ge=0,

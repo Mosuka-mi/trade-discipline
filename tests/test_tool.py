@@ -39,6 +39,16 @@ def test_accepts_dict():
     ]
 
 
+def test_rule_audit_in_result():
+    r = run_tool(dict(BASE))
+    assert len(r["rule_audit"]) == 10
+    by_rule = {a["rule"]: a for a in r["rule_audit"]}
+    assert by_rule["chase_day_surge"]["outcome"] == "hit"
+    assert by_rule["chase_day_surge"]["actual"] == 6.8
+    assert by_rule["chase_day_surge"]["limit"] == 5.0
+    assert by_rule["over_position"]["outcome"] == "pass"
+
+
 def test_accepts_json_string():
     """模型返回的是字符串，不是 dict——这是最常见的调用形态。"""
     r = run_tool(json.dumps(BASE))

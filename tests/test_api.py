@@ -51,6 +51,12 @@ def test_evaluate_returns_review():
     assert body["ruleset_version"] == "v1"
 
 
+def test_rule_audit_in_response():
+    body = client.post("/evaluate", json={"trade": TRADE}).json()
+    assert len(body["rule_audit"]) == 10
+    assert body["rule_audit"][0]["rule"] == "chase_day_surge"
+
+
 def test_context_defaults_when_absent():
     """不传 context 时按默认阈值算，而不是 422。"""
     assert client.post("/evaluate", json={"trade": TRADE}).status_code == 200
