@@ -495,6 +495,8 @@ verdict = "ok"        if score >= 85 else \
 
 `actual` 的符号约定：**与命中侧同号**。`panic_sell` / `late_stop_loss` 的 `actual` 是跌幅/亏损幅度（`-day_change` / `-pnl_pct`），命中时等于 `Hit.actual`；当日上涨或盈利卖出时读数为负——取绝对值会把「上涨卖出」记成一次大跌。
 
+`Review.audit_summary` 是同一份留痕的**一行确定性摘要**：命中 N 条（按评分卡顺序）、通过 M 条、有 `measured` 的双条件通过项点名提示。工具层把它放进返回给模型的结果里，让模型复述摘要而不是自己解读 10 条数字——事实全部来自本 Review，没有留给模型自由发挥的空隙。它是派生属性，不进版本快照、不落库。
+
 历史注意：发布后最初一版 `rule_audit` 的 pass 项没有 `actual / limit`（只记 outcome）；补读数的变更不升版本，因为它不改变任何分数与命中。
 
 ---
@@ -609,6 +611,7 @@ verdict = "ok"        if score >= 85 else \
 | 发布前修订 | 新增分类预算（`Context.category_budget`）与 `Review.raw_penalty` / `category_penalty`；`score` 改为按类别封顶后计算 | 仍为 v1 |
 | 发布后 | 新增 `Review.rule_audit`：全部规则按注册顺序记录 hit/pass，命中项带 `actual/limit/evidence`（当时 pass 项不带读数） | 不升版本 |
 | 发布后 | `rule_audit` 的 pass 项也带 `actual/limit`（规则新增 `Reading` 返回值），双条件规则附 `measured`；不适用/缺数据时为 `null`。分数与命中完全不变 | 不升版本 |
+| 发布后 | 新增 `Review.audit_summary`（派生属性）：一行确定性摘要随工具返回喂给模型，防止把通过项误读成命中；`rule_audit` 全量照给 | 不升版本 |
 
 两次修订都发生在**发布之前**，不存在任何已产生的历史分数，因此没有升到 v2——第 6 节的升版本要求服务于「保证历史分数可比」，而当时没有历史可比。发布之后任何同类改动都必须升 v2。
 

@@ -58,6 +58,13 @@ def test_rule_audit_in_result():
     assert over_position["limit"] is None
 
 
+def test_audit_summary_in_result():
+    r = run_tool(dict(BASE))
+    assert r["audit_summary"] == (
+        "命中 3 条：chase_top(扣15)、chase_day_surge(扣10)、far_above_ma20(扣10)；通过 7 条"
+    )
+
+
 def test_accepts_json_string():
     """模型返回的是字符串，不是 dict——这是最常见的调用形态。"""
     r = run_tool(json.dumps(BASE))

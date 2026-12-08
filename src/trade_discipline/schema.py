@@ -475,3 +475,28 @@ class Review(BaseModel):
         if self.raw_penalty > 100 - self.score:
             head += f"  原始扣分 {self.raw_penalty}"
         return "\n".join([head, rule, *body, rule])
+
+    @property
+    def audit_summary(self) -> str:
+        """一行确定性摘要，供模型复述，替代自己对 rule_audit 十条数字的解读。
+
+        防两件实测会出错的事：把通过项复述成命中；把 panic_sell / late_stop_loss
+        这类双条件通过项的 actual/limit 单独读成越线（真正的判定见 measured 与
+        thresholds）。事实全部来自本 Review，没有留给模型自由发挥的空隙；
+        与 to_prompt_text 一样，这是喂给模型的结论，不是给人看的评分卡。
+        """
+        if self.hits:
+            hit_part = "、".join(f"{h.rule}(扣{h.penalty})" for h in self.hits)
+            summary = f"命中 {len(self.hits)} 条：{hit_part}"
+        else:
+            summary = "命中 0 条"
+        if self.rule_audit:
+            passes = [a for a in self.rule_audit if a.outcome == "pass"]
+            summary += f"；通过 {len(passes)} 条"
+            multi = [a.rule for a in passes if a.measured]
+            if multi:
+                summary += (
+                    f"；{'、'.join(multi)} 的通过由多条件共同决定"
+                    "（见 measured），actual/limit 仅为其中一个条件"
+                )
+        return summary

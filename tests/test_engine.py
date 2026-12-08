@@ -252,6 +252,37 @@ def test_rule_audit_hits_match_hits_list():
     assert audit_hit_rules == hit_rules
 
 
+# ---------------------------------------------------------------- audit_summary
+def test_audit_summary_clean():
+    review = evaluate(_clean_trade(), make_context())
+    assert review.audit_summary == "命中 0 条；通过 10 条"
+
+
+def test_audit_summary_lists_hits_in_card_order():
+    """命中项与评分卡同序（penalty 降序、同分按 id），模型复述才不会自相矛盾。"""
+    review = evaluate(_all_hit_trade(), make_context(**ALL_HIT_CTX))
+    summary = review.audit_summary
+    assert summary.startswith(
+        "命中 8 条：over_position(扣25)、revenge_trade(扣25)、chase_top(扣15)"
+    )
+    assert "通过 2 条" in summary
+    # 买入侧的双条件规则没有读数，不触发多条件提示
+    assert "measured" not in summary
+
+
+def test_audit_summary_flags_multi_condition_pass():
+    """跌幅越线但持有够久的通过项必须被点名，否则模型会把 actual/limit 读成命中。"""
+    review = evaluate(
+        make_trade(side="sell", day_change=-9.0, hold_days=10, pnl_pct=-9.0,
+                   reason="跌破 MA20 且量能萎缩，按计划减半仓"),
+        make_context(),
+    )
+    assert review.audit_summary == (
+        "命中 1 条：late_stop_loss(扣20)；通过 9 条；"
+        "panic_sell 的通过由多条件共同决定（见 measured），actual/limit 仅为其中一个条件"
+    )
+
+
 # ---------------------------------------------------------------- metrics
 def test_metrics_units_and_absent_when_none():
     metrics = evaluate(_clean_trade(), make_context()).metrics

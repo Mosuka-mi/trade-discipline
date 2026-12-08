@@ -157,6 +157,8 @@ def run_tool(arguments: str | dict[str, Any]) -> dict[str, Any]:
             "ok": True,
             "markdown": review.to_markdown(),
             "prompt_text": review.to_prompt_text(),
+            # 模型复述用的一行摘要；rule_audit 全量照给，落库/统计用
+            "audit_summary": review.audit_summary,
         }
     )
     return result

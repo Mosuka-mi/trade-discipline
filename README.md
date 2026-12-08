@@ -63,6 +63,8 @@ trade-discipline examples/chase_high.json
 
 `panic_sell`、`late_stop_loss` 各看两个值，通过项另有 `measured`：跌幅已越线但持有够久才卖时，只看 `actual / limit` 会误读成命中。
 
+工具返回另带 `audit_summary`：一行确定性摘要（命中 N 条、通过 M 条、双条件通过项点名提示），给模型复述用——让它引用结论，而不是自己解读 10 条数字。
+
 完整规格见 [docs/rules-v1.md](docs/rules-v1.md)。
 
 ## 接入
