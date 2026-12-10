@@ -422,3 +422,19 @@ CATEGORY: dict[str, str] = {
     "revenge_trade": "behavior",
     "no_reason": "record",
 }
+
+# 规则 → 危险方向：near-miss 统计靠它判断「离阈值多近」。
+# above = actual 越大越危险（追高/超仓/跌幅/亏损）；below = actual 越小越危险。
+# 新规则必须在这里登记，有测试守着（trade_discipline.near_miss.proximity 依赖它）。
+DIRECTION: dict[str, str] = {
+    "chase_day_surge": "above",
+    "far_above_ma20": "above",
+    "far_above_year_line": "above",
+    "panic_sell": "above",
+    "chase_top": "above",
+    "over_position": "above",
+    "late_stop_loss": "above",
+    "revenge_trade": "below",
+    "overtrade": "above",
+    "no_reason": "below",
+}

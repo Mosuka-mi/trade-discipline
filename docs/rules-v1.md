@@ -505,6 +505,14 @@ verdict = "ok"        if score >= 85 else \
 
 同一套阈值/预算/规则集版本永远同一个 hash；改任何一个都会变。宿主据此给每个用户的策略封版本（修改 = 插入新版本），历史流水记录当时生效的版本与 hash——「当时的规则是什么」从推断变成可引用的事实。`Context.tz` 与 `recent` 不进指纹：前者是部署常量，后者是输入数据。
 
+### 3.3 near-miss 接近度
+
+`trade_discipline.near_miss.proximity(rule, actual, limit)` 把通过项折算成 0~1 的接近度（1 = 正踩在阈值上），用于跨交易统计「差一点就违规」。
+
+- 方向来自 `rules.DIRECTION`：`above`（actual > limit 命中）取 `actual/limit`；`below`（actual < limit 命中）取 `limit/actual`。
+- 返回 `None`：没有读数、`limit <= 0`、规则未登记方向，或**通过项主读数已越线**（双条件规则被第二个条件拦下，单看主读数判断不了）。
+- 接近度只是分析量，不参与打分，也不改变任何 `Review` 字段。
+
 ---
 
 ## 4. `metrics` 的键与单位
@@ -619,6 +627,7 @@ verdict = "ok"        if score >= 85 else \
 | 发布后 | `rule_audit` 的 pass 项也带 `actual/limit`（规则新增 `Reading` 返回值），双条件规则附 `measured`；不适用/缺数据时为 `null`。分数与命中完全不变 | 不升版本 |
 | 发布后 | 新增 `Review.audit_summary`（派生属性）：一行确定性摘要随工具返回喂给模型，防止把通过项误读成命中；`rule_audit` 全量照给 | 不升版本 |
 | 发布后 | 新增 `Review.policy_hash`（策略指纹）与 `trade_discipline.policy`；分数与命中不变 | 不升版本 |
+| 发布后 | 新增 `rules.DIRECTION` 与 `trade_discipline.near_miss.proximity`（通过项接近度，只读分析量）；分数与命中不变 | 不升版本 |
 
 两次修订都发生在**发布之前**，不存在任何已产生的历史分数，因此没有升到 v2——第 6 节的升版本要求服务于「保证历史分数可比」，而当时没有历史可比。发布之后任何同类改动都必须升 v2。
 
