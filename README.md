@@ -6,7 +6,7 @@
 
 同一份输入，跑两次 `diff` 为空。这就是全部卖点。
 
-> 状态：M1–M3 完成，185 个测试通过；尚未发布 PyPI，先从源码安装。
+> 状态：持续开发中，223 个测试通过；尚未发布 PyPI，先从源码安装。
 
 ---
 
@@ -107,6 +107,20 @@ uvicorn trade_discipline.api:app          # 需安装 [api] extra，仅内网用
 ```
 
 `evaluate` 是纯函数：无 I/O、无状态、无环境依赖。
+
+## 审计链（可选）
+
+`trade_discipline.audit` 是纯函数的哈希链工具，用来证明冻结的评分记录事后没被改过：
+
+```python
+from trade_discipline.audit import GENESIS_HASH, ChainLink, record_hash, verify_chain
+
+# 宿主每存一条记录：record_hash = SHA256(prev_hash + SHA256(规范化 JSON))
+# 事后重放整条链：字段被改、中间被删、链接被重指，都会指出第一条断链
+result = verify_chain(links)   # {"verified": True, "checked_count": 12, ...}
+```
+
+`canonical_json` 键排序、紧凑分隔、不转义中文，同一份数据永远同一段字节。链只能证明「从第一条到当前头没被改动」；删掉最后一条无法由链本身发现——这是哈希链的固有边界。
 
 ## 三个设计决策
 
