@@ -436,6 +436,13 @@ class Review(BaseModel):
     thresholds: dict[str, float] = Field(
         default_factory=dict, description="本次生效的阈值快照，供历史审计"
     )
+    policy_hash: str = Field(
+        "",
+        description=(
+            "本次生效阈值集的指纹（policy_hash(context)）：同一套规则同一个 hash，"
+            "改任何阈值/预算/规则集版本都会变。空串表示未经引擎计算"
+        ),
+    )
 
     def to_prompt_text(self) -> str:
         """固定格式文本块，调用方自行拼进 prompt。

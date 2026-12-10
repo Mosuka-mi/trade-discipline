@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from trade_discipline.policy import policy_hash as compute_policy_hash
 from trade_discipline.rules import RULES, today_trade_count
 from trade_discipline.schema import (
     Context,
@@ -124,4 +125,6 @@ def evaluate(trade: Trade, ctx: Context) -> Review:
         trade_id=trade.trade_id,
         ruleset_version=ctx.ruleset_version,
         thresholds=ctx.threshold_snapshot(),
+        # 策略指纹：同一套阈值/预算/规则集版本永远同一个 hash
+        policy_hash=compute_policy_hash(ctx),
     )

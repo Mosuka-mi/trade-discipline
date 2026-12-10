@@ -126,7 +126,7 @@ result = verify_chain(links)   # {"verified": True, "checked_count": 12, ...}
 
 1. **判定不用 LLM。** 同一笔交易问两次模型可能得到两个结论；规则可复现、证据是数字、每条规则都有边界测试。
 2. **快照必须在下单时记录。** `intraday_pos` 事后补不出来；库会校验成交价落在 `[day_low, day_high]` 内，不成立直接报错。
-3. **阈值必须进版本快照。** `ruleset_version` 是常量，但阈值可配；每份 `Review` 冗余 `thresholds`，历史分数才可比。
+3. **阈值必须进版本快照。** `ruleset_version` 是常量，但阈值可配；每份 `Review` 冗余 `thresholds`，历史分数才可比。`Review.policy_hash` 再给这份快照一个指纹：同一套阈值/预算/版本永远同一个 hash，两次评分是不是同一套规则不用逐个数。
 
 ## 已知限制
 
